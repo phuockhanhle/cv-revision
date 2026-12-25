@@ -1,0 +1,52 @@
+build-tools: /usr/local/lib/android/sdk/build-tools/37.0.0/  platform: /usr/local/lib/android/sdk/platforms/android-37.2/android.jar  version: 6
+Note: src/MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+V3.0 Signer: certificate DN: CN=Android Debug, O=Android, C=US
+V3.0 Signer: certificate SHA-256 digest: 80b3fd3c959583b12ffd47e3b2c2617fde37b78d0dbde3b7f2043ae2e096933e
+-rw-r--r-- 1 runner runner 182573 Dec 25 00:47 build/cv-revision.apk
+ 
+Serving...
+Performing Incremental Install
+Success
+Install command complete in 1857 ms
+All files should be loaded. Notifying the device.
+
+['CV Revision', 'Ôn tập', 'Đã nắm 0/389 câu.', 'Nền tảng', 'Nền tảng Machine Learning 0/39 Overfitting, bias–variance, leakage, cross-validation', 'Nền tảng Machine Learning', '0/39', 'Overfitting, bias–variance, leakage, cross-validation', 'Xác suất và thống kê 0/29 Bayes, p-value, khoảng tin cậy, A/B test', 'Xác suất và thống kê', '0/29', 'Bayes, p-value, khoảng tin cậy, A/B test', 'Train model', 'Classification và metrics 0/49 Precision/recall, AUC, mất cân bằng, phân cấp']
+['CV Revision', 'Thoát', 'Câu 1/29', 'Xác suất và thống kê · Xác suất cơ bản', 'Bệnh có tỷ lệ 1%. Xét nghiệm có sensitivity 99% và specificity 95%. Một người dương tính thì xác suất thật sự mắc bệnh khoảng bao nhiêu?', 'Đáp án đúng', 'Khoảng 17%', 'P = 0,99·0,01 / (0,99·0,01 + 0,05·0,99) = 0,0099 / 0,0594 ≈ 0,167. Người khoẻ quá đông nên dương tính giả áp đảo.', 'Khoảng 50%', 'Cần tính theo base rate. Muốn đạt 50% thì tỷ lệ bệnh phải khoảng 5%.', 'Khoảng 99%', 'Nhầm P(dương tính | bệnh) với P(bệnh | dương tính).', 'Khoảng 95%', '95% là specificity, tức P(âm tính | khoẻ).']
+['CV Revision', '‹ Tất cả chủ đề', 'Xác suất và thống kê', 'Bayes, p-value, khoảng tin cậy, A/B test', 'Đã nắm 0/29 câu, 1 câu đang sai', 'Bắt đầu: 29 câu', 'Các mục', 'Xác suất cơ bản 0/9', 'Ước lượng và khoảng tin cậy 0/7', 'Kiểm định và A/B test 0/8', 'Đo đồng thuận và khoảng cách phân phối 0/5', 'Ôn lại', 'Làm lại cả 29 câu, thứ tự ngẫu nhiên', 'Điều hướng']
+files /sdcard/Documents:
+total 0
+
+/sdcard/Download:
+total 8
+-rw-rw---- 1 u0_a203 media_rw 69 2026-12-25 00:49 cv-revision-tien-do.json
+
+Serving...
+Performing Incremental Install
+Success
+Install command complete in 1019 ms
+All files should be loaded. Notifying the device.
+
+[]
+605  1496  3804 E chromium: [ERROR:simple_version_upgrade.cc(152)] Failed to write a new fake index.
+12-25 00:49:39.512  2623  2664 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+12-25 00:49:39.514  2623  2664 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+12-25 00:49:39.515  2623  2664 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+12-25 00:49:58.646  2623  2664 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+12-25 00:49:58.646  2623  2664 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+12-25 00:49:58.646  2623  2664 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+12-25 00:50:02.372  4679  4700 E chromium: [1225/005002.372293:ERROR:variations_seed_loader.cc(37)] Seed missing signature.
+12-25 00:50:02.373  4679  4700 I chromium: [1225/005002.373215:INFO:variations_seed_loader.cc(66)] Failed to open file for reading.: No such file or directory (2)
+12-25 00:50:02.437  4679  4713 W chromium: [WARNING:dns_config_service_android.cc(81)] Failed to read DnsConfig.
+12-25 00:50:02.480  4679  4724 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/io.github.phuockhanhle.cvrevision/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)
+12-25 00:50:02.483  4679  4724 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+12-25 00:50:02.590  4703  4727 W chromium: [WARNING:runtime_features.cc(694)] SharedStorage for M118+ cannot be enabled in this configuration. Use --enable-features=SharedStorageAPI,SharedStorageAPIM118 in addition.
+12-25 00:50:02.590  4703  4727 W chromium: [WARNING:runtime_features.cc(730)] AttributionReportingCrossAppWeb cannot be enabled in this configuration. Use --enable-features=ConversionMeasurement,AttributionReportingCrossAppWeb in addition.
+12-25 00:50:02.739  4703  4727 I chromium: [INFO:viewport_data.cc(133)] E2E_Used ViewportFitCover
+12-25 00:50:02.982  4703  4727 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+12-25 00:50:02.983  4703  4727 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+12-25 00:50:02.983  4703  4727 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+
+run-as: package not debuggable: io.github.phuockhanhle.cvrevision
+
+ ['versionName=124.0.6367.219']
