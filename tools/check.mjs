@@ -17,16 +17,13 @@ for (const t of topics) {
   if (!files.includes(t.id)) { errors.push(`topics.json: không có file ${t.id}.md`); continue; }
   const { questions, errors: e } = parseQuestions(readFileSync(new URL(`${t.id}.md`, dir), 'utf8'), t.id);
   errors.push(...e);
-  const lv = [0, 0, 0, 0];
-  let prev = 0, long = 0;
+  let long = 0;
   for (const q of questions) {
     const bad = (m) => errors.push(`${t.id}.md:${q.line} ${q.id}: ${m}`);
     if (!/^[a-z0-9]+-\d{3,}$/.test(q.id)) bad('id phải có dạng abc-001');
     if (seen.has(q.id)) bad(`trùng id với ${seen.get(q.id)}`);
     seen.set(q.id, t.id);
-    if (![1, 2, 3].includes(q.level)) bad('level phải là 1, 2 hoặc 3');
-    if (q.level < prev) bad('câu phải xếp theo level tăng dần');
-    prev = q.level;
+    if (!q.section) bad('câu phải nằm dưới một mục "# Tên mục"');
     if (!q.q) bad('thiếu nội dung câu hỏi');
     if (q.options.length !== 4) bad(`cần 4 lựa chọn, đang có ${q.options.length}`);
     if (q.options.filter((o) => o.ok).length !== 1) bad('cần đúng 1 đáp án đúng');
@@ -35,10 +32,9 @@ for (const t of topics) {
     if (q.src && !q.src.startsWith('https://')) bad('nguồn phải là link https');
     const right = q.options.find((o) => o.ok);
     if (right && q.options.every((o) => o === right || o.text.length < right.text.length)) long++;
-    lv[q.level]++;
   }
   total += questions.length; longest += long;
-  rows.push({ topic: t.id, 'cơ bản': lv[1], 'trung bình': lv[2], 'nâng cao': lv[3], tổng: questions.length, 'đáp án đúng dài nhất': `${Math.round((100 * long) / questions.length)}%` });
+  rows.push({ topic: t.id, 'số mục': new Set(questions.map((q) => q.section)).size, 'số câu': questions.length, 'đáp án đúng dài nhất': `${Math.round((100 * long) / questions.length)}%` });
 }
 
 console.table(rows);

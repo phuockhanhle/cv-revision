@@ -1,7 +1,6 @@
 import { parseQuestions } from './parse.js';
 
 /* ---------- Dữ liệu ---------- */
-const LEVELS = { 1: 'Cơ bản', 2: 'Trung bình', 3: 'Nâng cao' };
 const KEY = 'cv-revision.v1';
 const MAX_WRONG = 3; // một câu sai được ghi tối đa 3 lượt, để tab Câu sai luôn làm hết được
 
@@ -12,9 +11,26 @@ let state = { stats: {}, wrong: {}, session: null, prefs: { size: 'l', theme: 'a
 try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* dữ liệu hỏng: bắt đầu lại */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* hết chỗ hoặc bị chặn */ } };
 
+// window.Android do MainActivity.java cung cấp, chỉ có trong app Android
+const native = window.Android;
+const REMOTE = 'https://raw.githubusercontent.com/phuockhanhle/cv-revision/main/questions/';
+const saved = async () => (native && window.caches ? caches.open(`questions-${native.version()}`) : null);
+
+// Tải câu hỏi mới từ GitHub, dùng từ lần mở app sau. Có lỗi ở bất kỳ file nào thì bỏ cả đợt.
+async function updateQuestions() {
+  const box = await saved(); if (!box) return;
+  const get = async (f) => { const r = await fetch(REMOTE + f, { cache: 'no-cache' }); if (!r.ok) throw new Error(f); return r.text(); };
+  const index = await get('topics.json'); const list = JSON.parse(index);
+  const texts = await Promise.all(list.map((t) => get(`${t.id}.md`)));
+  if (!list.length || !list.every((t, i) => { const p = parseQuestions(texts[i], t.id); return p.questions.length && !p.errors.length; })) return;
+  await Promise.all(list.map((t, i) => box.put(`questions/${t.id}.md`, new Response(texts[i]))));
+  await box.put('questions/topics.json', new Response(index));
+}
+
 async function load() {
+  const box = await saved().catch(() => null);
   const inline = window.__QUESTIONS__; // có khi chạy bản một file (tools/bundle.mjs)
-  const get = (f) => fetch(`questions/${f}`).then((r) => { if (!r.ok) throw new Error(f); return r; });
+  const get = async (f) => { const r = await box?.match(`questions/${f}`) || await fetch(`questions/${f}`); if (!r.ok) throw new Error(f); return r; };
   topics = inline ? inline.topics : await (await get('topics.json')).json();
   const texts = await Promise.all(topics.map((t) => (inline ? inline.files[t.id] : get(`${t.id}.md`).then((r) => r.text()))));
   topics.forEach((t, i) => {
@@ -135,8 +151,8 @@ function renderPlay(keepScroll = false) {
   const q = bank.get(s.ids[s.i]); const answered = s.i in s.picks; const reveal = s.instant && answered;
   const count = s.mode === 'wrong' ? `Còn ${[...new Set(s.ids)].reduce((n, id) => n + (state.wrong[id] || 0), 0)} lượt` : `Câu ${s.i + 1}/${s.ids.length}`;
   view.innerHTML = `
-    <div class="head"><button class="link" data-a="leave">Thoát</button><span class="muted small">${count} · ${LEVELS[q.level]}</span></div>
-    <p class="muted small">${esc(topicOf(q).title)}</p>
+    <div class="head"><button class="link" data-a="leave">Thoát</button><span class="muted small">${count}</span></div>
+    <p class="muted small">${esc(topicOf(q).title)} · ${esc(q.section)}</p>
     <div class="question">${rich(q.q)}</div>
     <div>${optionsHtml(q, s.order[s.i], s.picks[s.i], reveal)}</div>
     ${reveal ? noteHtml(q) : ''}`;
@@ -187,6 +203,8 @@ function renderHome() {
     ${groups.map((g) => `<h2>${esc(g)}</h2><ul class="list">${topics.filter((t) => t.group === g).map((t) => { const x = meter(t.questions); return `<li><a class="row" href="#/topic/${t.id}"><div class="top"><b>${esc(t.title)}</b><span class="num">${x.ok}/${t.questions.length}</span></div><div class="muted small">${esc(t.desc)}</div>${x.html}</a></li>`; }).join('')}</ul>`).join('')}`;
 }
 
+const sections = (t) => [...new Set(t.questions.map((q) => q.section))];
+
 function renderTopic(id) {
   const t = topics.find((x) => x.id === id);
   if (!t) return go('#/');
@@ -195,21 +213,20 @@ function renderTopic(id) {
     <div class="head"><button class="link" data-a="home">‹ Tất cả chủ đề</button></div>
     <h1>${esc(t.title)}</h1><p class="muted">${esc(t.desc)}</p>
     ${m.html}<p class="muted small" style="margin-top:8px">Đã nắm ${m.ok}/${t.questions.length} câu${m.bad ? `, ${m.bad} câu đang sai` : ''}</p>
-    ${todo.length ? `<button class="primary wide" data-a="todo">${todo.length === t.questions.length ? 'Bắt đầu' : 'Học tiếp'}: ${todo.length} câu, từ cơ bản tới sâu</button>` : '<p>Bạn đã trả lời đúng hết chủ đề này.</p>'}
-    <h2>Chọn theo mức độ</h2>
-    ${[1, 2, 3].map((l) => { const qs = t.questions.filter((q) => q.level === l); return qs.length ? `<button class="wide" data-a="level" data-v="${l}">${LEVELS[l]} (${meter(qs).ok}/${qs.length})</button>` : ''; }).join('')}
+    ${todo.length ? `<button class="primary wide" data-a="todo">${todo.length === t.questions.length ? 'Bắt đầu' : 'Học tiếp'}: ${todo.length} câu</button>` : '<p>Bạn đã trả lời đúng hết chủ đề này.</p>'}
+    <h2>Các mục</h2>
+    <ul class="list">${sections(t).map((s, i) => { const qs = t.questions.filter((q) => q.section === s); const x = meter(qs); return `<li><button class="row" data-a="section" data-v="${i}"><div class="top"><span>${esc(s)}</span><span class="num">${x.ok}/${qs.length}</span></div>${x.html}</button></li>`; }).join('')}</ul>
     <h2>Ôn lại</h2><button class="wide" data-a="all">Làm lại cả ${t.questions.length} câu, thứ tự ngẫu nhiên</button>`;
   view.dataset.topic = id;
 }
 
-const exam = { topics: new Set(), levels: new Set(['1', '2', '3']), n: '20', instant: '0' };
-const examPool = () => [...bank.values()].filter((q) => (!exam.topics.size || exam.topics.has(q.topic)) && exam.levels.has(String(q.level)));
+const exam = { topics: new Set(), n: '20', instant: '0' };
+const examPool = () => [...bank.values()].filter((q) => !exam.topics.size || exam.topics.has(q.topic));
 function renderExam() {
   const pool = examPool().length; const n = Math.min(Number(exam.n), pool);
   view.innerHTML = `
     <h1>Thi thử</h1><p class="muted">Câu hỏi được lấy ngẫu nhiên từ các chủ đề bạn chọn.</p>
     <h2>Số câu</h2>${chips('n', [['10', '10'], ['20', '20'], ['40', '40'], ['60', '60']], (v) => v === exam.n)}
-    <h2>Mức độ</h2>${chips('levels', Object.entries(LEVELS), (v) => exam.levels.has(v))}
     <h2>Xem đáp án</h2>${chips('instant', [['0', 'Sau khi nộp bài'], ['1', 'Ngay từng câu']], (v) => v === exam.instant)}
     <h2>Chủ đề</h2>${chips('topics', [['*', 'Tất cả'], ...topics.map((t) => [t.id, esc(t.title)])], (v) => (v === '*' ? !exam.topics.size : exam.topics.has(v)))}
     <p style="margin-top:20px"><button class="primary wide" data-a="exam" ${n ? '' : 'disabled'}>Bắt đầu ${n} câu</button></p>
@@ -226,22 +243,19 @@ function renderWrong() {
     : `<h1>Câu sai</h1><p>Chưa có câu nào sai.</p><p class="muted">Câu bạn trả lời sai khi ôn tập hoặc thi thử sẽ tự hiện ở đây.</p>`;
 }
 
-let installEvent = null;
-const standalone = () => matchMedia('(display-mode: standalone)').matches;
 function renderSettings() {
   const p = state.prefs;
   view.innerHTML = `
     <h1>Cài đặt</h1>
     <h2>Cỡ chữ</h2>${chips('size', [['m', 'Vừa'], ['l', 'Lớn'], ['xl', 'Rất lớn']], (v) => v === p.size)}
     <h2>Giao diện</h2>${chips('theme', [['auto', 'Theo máy'], ['light', 'Sáng'], ['dark', 'Tối']], (v) => v === p.theme)}
-    ${window.__QUESTIONS__ || standalone() ? '' : `<h2>Cài app lên máy</h2>${installEvent ? '<button class="primary wide" data-a="install">Cài đặt CV Revision</button>' : '<p class="muted">Mở trang này bằng Chrome, bấm menu ⋮ rồi chọn "Thêm vào màn hình chính" hoặc "Cài đặt ứng dụng".</p>'}`}
     ${window.__QUESTIONS__ ? '<p class="muted" style="margin-top:28px">Đây là bản dùng thử. Tiến độ ở đây không chuyển sang app cài trên máy.</p>' : `<h2>Sao lưu tiến độ</h2>
-    <p class="muted">Tiến độ chỉ lưu trên máy này. Lưu ra file trước khi đổi điện thoại hoặc xoá dữ liệu trình duyệt.</p>
+    <p class="muted">Tiến độ chỉ lưu trong app trên máy này. Lưu ra file trước khi đổi điện thoại hoặc gỡ app.</p>
     <button class="wide" data-a="export">Lưu ra file</button>
     <button class="wide" data-a="import">Khôi phục từ file</button>
     <input type="file" id="file" accept="application/json,.json" hidden>`}
     <h2>Xoá</h2><button class="wide danger" data-a="reset">Xoá toàn bộ tiến độ</button>
-    <p class="muted small" style="margin-top:20px">${bank.size} câu, ${topics.length} chủ đề. ${window.__QUESTIONS__ ? '' : ' Câu hỏi mới tự về máy khi mở app có mạng.'}</p>`;
+    <p class="muted small" style="margin-top:20px">${bank.size} câu, ${topics.length} chủ đề. ${window.__QUESTIONS__ ? '' : ' Khi có mạng, app tự tải câu hỏi mới và dùng từ lần mở sau.'}</p>`;
   if ($('#file')) $('#file').onchange = async (e) => {
     try {
       const d = JSON.parse(await e.target.files[0].text());
@@ -256,6 +270,8 @@ function applyPrefs() {
   const r = document.documentElement;
   r.dataset.size = state.prefs.size;
   if (state.prefs.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = state.prefs.theme;
+  const bg = getComputedStyle(r).getPropertyValue('--bg').trim();
+  native?.bars(bg, bg === '#ffffff');
 }
 
 function render() {
@@ -283,15 +299,16 @@ const actions = {
   wrongAll: () => startWrong(wrongIds()),
   wrongOne: (v) => startWrong([v]),
   todo: () => { const t = curTopic(); start('topic', t.title, t.questions.filter((q) => !stat(q.id)?.[2]).map((q) => q.id)); },
-  level: (v) => { const t = curTopic(); start('topic', `${t.title}, ${LEVELS[v].toLowerCase()}`, t.questions.filter((q) => q.level === Number(v)).map((q) => q.id)); },
+  section: (v) => { const t = curTopic(); const s = sections(t)[v]; start('topic', s, t.questions.filter((q) => q.section === s).map((q) => q.id)); },
   all: () => { const t = curTopic(); start('topic', t.title, shuffle(t.questions.map((q) => q.id))); },
   exam: () => start('exam', 'Thi thử', shuffle(examPool().map((q) => q.id)).slice(0, Number(exam.n)), exam.instant === '1'),
-  install: async () => { if (!installEvent) return; installEvent.prompt(); await installEvent.userChoice; installEvent = null; render(); },
   import: () => $('#file').click(),
   export: () => {
+    const name = 'cv-revision-tien-do.json'; const text = JSON.stringify({ app: 'cv-revision', stats: state.stats, wrong: state.wrong });
+    if (native) { native.save(name, text); return; }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'cv-revision', stats: state.stats, wrong: state.wrong })], { type: 'application/json' }));
-    a.download = 'cv-revision-tien-do.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   },
   reset: async () => { if (await ask('Xoá toàn bộ tiến độ và danh sách câu sai? Không khôi phục lại được.', 'Xoá')) { state = { ...state, stats: {}, wrong: {}, session: null }; save(); render(); } },
 };
@@ -301,7 +318,6 @@ const startWrong = (ids) => start('wrong', 'Câu sai', shuffle(ids));
 function pickChip(name, v) {
   if (name === 'size' || name === 'theme') { state.prefs = { ...state.prefs, [name]: v }; save(); applyPrefs(); renderSettings(); return; }
   if (name === 'topics') { if (v === '*') exam.topics.clear(); else if (!exam.topics.delete(v)) exam.topics.add(v); }
-  else if (name === 'levels') { if (exam.levels.has(v)) { if (exam.levels.size > 1) exam.levels.delete(v); } else exam.levels.add(v); }
   else exam[name] = v;
   const y = scrollY; renderExam(); scrollTo(0, y);
 }
@@ -313,7 +329,7 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.a) actions[b.dataset.a](b.dataset.v);
 });
 addEventListener('hashchange', render);
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; if (location.hash === '#/settings') render(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyPrefs);
 
 /* ---------- Khởi động ---------- */
 applyPrefs();
@@ -323,7 +339,4 @@ try {
 } catch {
   view.innerHTML = '<h1>Không tải được câu hỏi</h1><p>Kiểm tra mạng rồi mở lại app.</p><button class="primary" onclick="location.reload()">Thử lại</button>';
 }
-if (!window.__QUESTIONS__ && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-  navigator.storage?.persist?.().catch(() => {}); // xin trình duyệt đừng tự xoá tiến độ
-}
+updateQuestions().catch(() => {}); // không có mạng: lần sau thử lại

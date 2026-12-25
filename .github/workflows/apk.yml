@@ -1,0 +1,33 @@
+name: Check and build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node tools/check.mjs
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: android/build.sh
+      # Link tải luôn là .../releases/latest/download/cv-revision.apk
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(git rev-list --count HEAD)
+          gh release create "v1.$code" android/build/cv-revision.apk --target "$GITHUB_SHA" --title "CV Revision 1.$code" --notes "Tải file cv-revision.apk và mở trên điện thoại Android để cài."

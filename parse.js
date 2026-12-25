@@ -1,6 +1,7 @@
 // Đọc file câu hỏi dạng text. Dùng chung cho app và tools/check.mjs.
 //
-//   ## id | level | tag
+//   # Tên mục (áp dụng cho mọi câu bên dưới)
+//   ## id | tag
 //   Nội dung câu hỏi (nhiều dòng, có thể có khối ``` code)
 //   + đáp án đúng :: vì sao đúng
 //   - đáp án sai :: vì sao sai
@@ -11,14 +12,16 @@ export function parseQuestions(text, topic = '') {
   const errors = [];
   let cur = null;
   let inCode = false;
+  let section = '';
 
   text.split(/\r?\n/).forEach((raw, n) => {
     const where = `${topic}:${n + 1}`;
     const line = raw.trimEnd();
 
+    if (!inCode && line.startsWith('# ')) { section = line.slice(2).trim(); cur = null; return; }
     if (!inCode && line.startsWith('## ')) {
-      const [id, level, tag = ''] = line.slice(3).split('|').map((s) => s.trim());
-      cur = { id, level: Number(level), tag, topic, q: '', options: [], note: '', src: '', line: n + 1 };
+      const [id, tag = ''] = line.slice(3).split('|').map((s) => s.trim());
+      cur = { id, tag, section, topic, q: '', options: [], note: '', src: '', line: n + 1 };
       questions.push(cur);
       return;
     }
