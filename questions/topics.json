@@ -3,6 +3,7 @@
   {"id": "stats", "group": "Nền tảng", "title": "Xác suất và thống kê", "desc": "Bayes, p-value, khoảng tin cậy, A/B test"},
   {"id": "classification", "group": "Train model", "title": "Classification và metrics", "desc": "Precision/recall, AUC, mất cân bằng, phân cấp"},
   {"id": "training", "group": "Train model", "title": "Train deep learning model", "desc": "Optimizer, learning rate, debug, multi-GPU"},
+  {"id": "pytorch", "group": "Train model", "title": "PyTorch", "desc": "Autograd, DataLoader, lỗi thầm lặng, Lightning"},
   {"id": "finetune-distill", "group": "Train model", "title": "Fine-tuning và distillation", "desc": "Teacher/student, temperature, LoRA"},
   {"id": "transformer", "group": "NLP", "title": "Transformer, BERT, tokenization", "desc": "Attention, MLM, XLM-RoBERTa, văn bản dài"},
   {"id": "nlp-tasks", "group": "NLP", "title": "Embeddings, keyphrase, clustering", "desc": "Sentence-BERT, F1@k, sliding window, HDBSCAN"},

@@ -42,6 +42,48 @@ Vì sao decoder cần causal mask khi train?
 - Để bỏ qua các token padding ở cuối chuỗi :: Đó là padding mask.
 - Để model học được theo cả hai chiều :: Ngược lại, causal mask ép model chỉ nhìn một chiều.
 
+## tf-021 | attn-compute
+Điểm attention trước softmax của một token với 3 token là [2, 2, −∞]. Trọng số sau softmax?
++ [0,5; 0,5; 0] :: −∞ cho e^−∞ = 0. Đây chính là cách mask hoạt động.
+- [0,33; 0,33; 0,33] :: Bỏ quên mask.
+- [1; 1; 0] :: Chưa chuẩn hoá tổng về 1.
+- [0,47; 0,47; 0,06] :: Đó là khi mask bằng 0 thay vì −∞: token bị che vẫn lọt vào.
+
+## tf-022 | mask-after
+Vì sao mask phải áp TRƯỚC softmax chứ không nhân 0 SAU softmax?
++ Nhân 0 sau softmax làm tổng trọng số nhỏ hơn 1 :: Token bị che vẫn "ăn" mất một phần xác suất, kể cả làm lộ thông tin tương lai qua mẫu số.
+- Nhân 0 sau softmax làm gradient của Q thành vô hạn :: Gradient vẫn hữu hạn.
+- Softmax chỉ nhận được ma trận vuông không có số 0 :: Không có giới hạn đó.
+- Áp mask sau softmax tốn bộ nhớ gấp đôi khi train :: Chi phí gần như nhau.
+
+## tf-023 | shapes
+Batch 8, chuỗi 128, hidden 768, 12 head. Tensor điểm attention có shape nào?
++ (8, 12, 128, 128) :: Mỗi head có một ma trận n×n. Q có shape (8, 12, 128, 64).
+- (8, 128, 768, 768) :: Attention là giữa các token, không giữa các chiều hidden.
+- (8, 12, 64, 64) :: 64 là số chiều mỗi head, không phải số token.
+- (8, 128, 12, 64) :: Đó là Q trước khi transpose.
+
+## tf-024 | output-proj
+Sau khi ghép 12 head lại, vì sao còn cần ma trận W_O?
++ Trộn thông tin giữa các head :: Không có nó, mỗi head chỉ ghi vào 64 chiều cố định của mình.
+- Đưa output về đúng độ dài chuỗi ban đầu của input :: Độ dài chuỗi không đổi qua attention.
+- Chuẩn hoá output về mean 0, variance 1 cho lớp sau :: Đó là LayerNorm.
+- Thêm phi tuyến để attention học được hàm phức tạp :: W_O là tuyến tính.
+
+## tf-025 | cross-attn
+Trong decoder của T5, cross-attention lấy Q, K, V từ đâu?
++ Q từ decoder, K và V từ output của encoder :: Decoder hỏi, encoder trả lời. K và V chỉ cần tính một lần cho cả quá trình sinh.
+- Q và K từ encoder, V từ decoder ở bước trước đó :: Khi đó trọng số không phụ thuộc trạng thái decoder.
+- Q từ encoder, K và V từ decoder ở bước hiện tại :: Đảo vai trò.
+- Cả ba từ decoder, encoder chỉ dùng để khởi tạo :: Đó là self-attention.
+
+## tf-026 | attn-explain
+Vì sao trọng số attention không nên coi là "lời giải thích" của model?
++ Trọng số khác hẳn vẫn có thể cho cùng dự đoán :: Jain & Wallace (2019). Còn có residual, nhiều lớp và V. Dùng gradient hoặc ablation để kiểm chứng.
+- Trọng số attention luôn đều nhau ở mọi model đã train xong :: Chúng thường rất lệch, nhiều khi dồn vào [SEP].
+- Trọng số attention được lấy ngẫu nhiên ở mỗi lần chạy :: Chúng deterministic khi eval.
+- Trọng số attention chỉ tồn tại lúc train, inference thì không có :: Có ở cả hai.
+
 # Vị trí, kiến trúc, tham số
 
 ## tf-004 | positional
@@ -66,6 +108,41 @@ Trong một lớp BERT-base (hidden 768, FFN 3072), phần nào nhiều tham s�
 - LayerNorm :: Chỉ 2 × 768 mỗi LayerNorm, không đáng kể.
 - Residual connection :: Phép cộng, không có tham số nào.
 > 12 lớp × ~7,1 triệu ≈ 85 triệu, cộng embedding ≈ 23,8 triệu, ra khoảng 110 triệu tham số của BERT-base.
+
+## tf-027 | sinusoidal
+Sinusoidal positional encoding có ưu điểm gì so với learned embedding?
++ Không có tham số, và tính được cho vị trí dài hơn lúc train :: Dù vậy chất lượng ở độ dài chưa từng thấy vẫn thường giảm.
+- Luôn cho kết quả tốt hơn hẳn trên mọi loại task NLP :: Bài báo gốc cho thấy hai cách gần như nhau.
+- Mã hoá được cả nghĩa của từ lẫn vị trí của từ đó :: Chỉ mã hoá vị trí.
+- Giúp bỏ hẳn phần padding ra khỏi chuỗi đầu vào :: Không liên quan tới padding.
+
+## tf-028 | rope
+RoPE đưa thông tin vị trí vào đâu?
++ Xoay vector Q và K theo góc tỷ lệ với vị trí :: Tích Q·K khi đó chỉ phụ thuộc hiệu vị trí. V không bị xoay.
+- Cộng vector vị trí vào embedding ở lớp đầu tiên :: Đó là absolute positional embedding.
+- Cộng một số bias theo khoảng cách vào điểm attention :: Đó là ALiBi hoặc bias tương đối của T5.
+- Nhân vector V với một hệ số giảm dần theo vị trí :: RoPE không đụng tới V.
+
+## tf-029 | pre-post-ln
+Pre-LN và Post-LN khác nhau ở công thức nào?
++ Pre-LN: x + F(LN(x)); Post-LN: LN(x + F(x)) :: Pre-LN giữ nhánh residual "sạch" nên gradient truyền tốt, ít cần warmup. BERT gốc dùng Post-LN.
+- Pre-LN: LN(x + F(x)); Post-LN: x + F(LN(x)) :: Đảo ngược.
+- Pre-LN: LN(x) + F(x); Post-LN: x + LN(F(x)) :: Post-LN chuẩn hoá cả tổng, không chỉ F(x).
+- Pre-LN: F(LN(x)); Post-LN: LN(F(x)), cả hai bỏ residual :: Cả hai đều có residual.
+
+## tf-030 | swiglu
+FFN dạng SwiGLU trong LLM hiện đại có gì khác FFN của BERT?
++ Có cổng nhân: W₂(Swish(W₁x) ⊙ W₃x) :: Ba ma trận thay vì hai, nên chiều ẩn thường giảm còn 8/3·d để giữ số tham số.
+- Có thêm attention cục bộ bên trong mỗi lớp FFN :: FFN xử lý từng token độc lập.
+- Bỏ hẳn lớp mở rộng 4d, chỉ còn một ma trận d × d :: Vẫn mở rộng chiều.
+- Dùng chung trọng số FFN cho tất cả các lớp của mạng :: Đó là ý tưởng của ALBERT.
+
+## tf-031 | tied
+Weight tying giữa embedding input và lớp output (LM head) để làm gì?
++ Giảm tham số bằng cách dùng chung một ma trận vocab × d :: Với vocab 30.522 × 768 tiết kiệm ~23 triệu tham số, và thường không hại chất lượng.
+- Bắt buộc, vì softmax không tính được khi hai ma trận khác nhau :: Nhiều LLM lớn không tie.
+- Giúp token output luôn trùng với token input tương ứng :: Không ép như vậy.
+- Tăng tốc attention, vì Q và K được lấy thẳng từ embedding :: Không liên quan tới Q, K.
 
 # Tokenization
 
@@ -92,6 +169,34 @@ Làm NER với BERT, từ "Compiègne" bị tách thành 3 subword. Gán nhãn t
 - Bỏ những câu có từ bị tách ra khỏi tập train, vì nhãn của chúng không còn chính xác :: Sẽ mất phần lớn dữ liệu, nhất là tên riêng.
 - Gán nhãn "O" cho mọi subword sau subword đầu :: Dạy model rằng phần sau của thực thể không phải thực thể.
 - Lấy nhãn trung bình của các subword :: Nhãn là category, không lấy trung bình được.
+
+## tf-032 | bpe
+BPE học vocab bằng cách nào?
++ Lặp lại việc gộp cặp ký hiệu liền nhau xuất hiện nhiều nhất :: Bắt đầu từ ký tự hoặc byte. Lúc dùng, áp các phép gộp theo đúng thứ tự đã học.
+- Lặp lại việc tách từ hiếm nhất thành hai nửa bằng nhau :: Không có bước tách như vậy.
+- Bắt đầu từ vocab lớn rồi bỏ dần token ít làm giảm likelihood nhất :: Đó là Unigram LM (dùng trong SentencePiece của XLM-R).
+- Gộp cặp làm tăng likelihood của tập train nhiều nhất :: Đó là tiêu chí của WordPiece.
+
+## tf-033 | wordpiece-notation
+Trong BERT, `playing` thành `play`, `##ing`. Dấu `##` nghĩa là gì?
++ Mảnh nối tiếp vào mảnh trước, không phải đầu từ :: SentencePiece làm ngược lại: `▁` đánh dấu mảnh bắt đầu một từ.
+- Mảnh bị che, model phải đoán lại lúc pretraining :: Token bị che là [MASK].
+- Mảnh hiếm, không có embedding riêng trong vocab :: Mọi mảnh trong vocab đều có embedding.
+- Mảnh thuộc ngôn ngữ khác với từ đứng ngay trước nó :: Không liên quan tới ngôn ngữ.
+
+## tf-034 | fertility
+Cùng một nội dung, văn bản tiếng Thái hoặc Miến Điện thường tốn nhiều token hơn tiếng Anh. Hệ quả với model đa ngôn ngữ?
++ Bị cắt sớm hơn ở 512 token, và chậm, đắt hơn :: Do vocab được học chủ yếu từ ngôn ngữ nhiều dữ liệu. Phải xem tỷ lệ bị truncate theo từng ngôn ngữ.
+- Chính xác hơn, vì model có nhiều token để xem xét hơn :: Mảnh vụn mang ít nghĩa hơn.
+- Không có hệ quả, vì chi phí tính theo số ký tự gốc :: Chi phí tính theo token.
+- Bắt buộc phải train một tokenizer riêng cho mỗi ngôn ngữ :: Khi đó mất vocab chung. Thường chỉ cần tính tới trong thiết kế.
+
+## tf-035 | normalization
+Cùng chữ "é" nhưng tokenizer cho ra token khác nhau giữa hai nguồn dữ liệu. Nguyên nhân?
++ Unicode: một bên là 1 ký tự (NFC), bên kia là e + dấu (NFD) :: Chuẩn hoá NFC hoặc NFKC trước khi tokenize. Tiếng Việt gặp lỗi này rất nhiều.
+- Tokenizer có yếu tố ngẫu nhiên nên mỗi lần chạy mỗi khác :: Tokenizer là deterministic (trừ BPE-dropout).
+- Một bên dùng font chữ khác khi lưu văn bản ra file :: Font không nằm trong văn bản thuần.
+- Model đã cập nhật embedding của ký tự này sau khi train :: Tokenizer không phụ thuộc embedding.
 
 # BERT, RoBERTa, XLM-R
 
@@ -125,6 +230,41 @@ Fine-tune XLM-R chỉ trên dữ liệu tiếng Anh, rồi chạy trên tiếng 
 - Back-translation :: Đó là kỹ thuật tăng dữ liệu bằng dịch qua dịch lại.
 > Kết quả giảm khi ngôn ngữ xa tiếng Anh hoặc ít dữ liệu pretrain. Thêm một ít dữ liệu ngôn ngữ đích thường giúp nhiều.
 
+## tf-036 | bert-input
+Embedding đầu vào của BERT là tổng của ba thành phần nào?
++ Token, vị trí và segment :: Segment A/B phân biệt hai câu trong cặp. RoBERTa và XLM-R không dùng segment.
+- Token, vị trí và ngôn ngữ :: Language embedding là của XLM (bản cũ), XLM-R đã bỏ.
+- Token, từ loại và vị trí :: BERT không dùng nhãn từ loại.
+- Token, ký tự và segment :: Embedding ký tự là của ELMo/CharacterBERT.
+
+## tf-037 | mlm-prob
+Chuỗi 200 token, MLM 15% của BERT. Trung bình bao nhiêu token bị thay bằng [MASK], và loss tính trên bao nhiêu token?
++ 24 bị thay bằng [MASK], loss trên 30 :: 15% × 200 = 30 được chọn, 80% trong đó thành [MASK]. Loss tính trên cả 30, gồm cả token giữ nguyên và token thay ngẫu nhiên.
+- 30 bị thay bằng [MASK], loss trên 30 :: Quên tỷ lệ 80/10/10.
+- 24 bị thay bằng [MASK], loss trên 24 :: Loss tính trên mọi token được chọn.
+- 30 bị thay bằng [MASK], loss trên 200 :: Token không được chọn không có loss.
+
+## tf-038 | electra
+ELECTRA pretrain khác BERT thế nào?
++ Phân biệt token nào đã bị một model nhỏ thay thế :: Loss tính trên mọi token thay vì 15%, nên học hiệu quả hơn với cùng chi phí.
+- Đoán token bị che bằng cách sinh lần lượt từ trái sang phải :: Đó là kiểu autoregressive.
+- Đoán thứ tự đúng của các câu trong một đoạn văn bị xáo :: Đó là sentence ordering (ALBERT có biến thể).
+- Dịch câu sang ngôn ngữ khác rồi dịch ngược trở lại :: Đó là back-translation.
+
+## tf-039 | xlmr-sampling
+Khi pretrain XLM-R, dữ liệu các ngôn ngữ rất lệch được lấy mẫu với α = 0,3. Tác dụng?
++ Tăng tỷ trọng ngôn ngữ ít dữ liệu so với tỷ lệ gốc :: Xác suất tỷ lệ với nᵅ. α = 1 giữ nguyên độ lệch, α = 0 là chia đều.
+- Chỉ dùng 30% ngôn ngữ có nhiều dữ liệu nhất để train :: Mọi ngôn ngữ đều được dùng.
+- Che 30% token thay vì 15% ở các ngôn ngữ hiếm dữ liệu :: α không phải tỷ lệ mask.
+- Giảm learning rate còn 30% với những ngôn ngữ ít dữ liệu :: Không có learning rate theo ngôn ngữ.
+
+## tf-040 | adapt
+Domain-adaptive pretraining (tiếp tục MLM trên văn bản mạng xã hội) nên làm khi nào?
++ Có nhiều văn bản không nhãn, và từ vựng khác xa dữ liệu pretrain :: Gururangan et al. (2020), "Don't Stop Pretraining". Làm trước khi fine-tune có nhãn.
+- Có nhiều nhãn, và miền dữ liệu giống hệt Wikipedia :: Khi đó lợi ích rất nhỏ.
+- Chỉ có vài trăm câu, để tránh phải gán thêm nhãn mới :: Quá ít văn bản để MLM có ích.
+- Sau khi fine-tune xong, để model nhớ lại kiến thức chung :: Sẽ làm hỏng phần đã fine-tune.
+
 # Văn bản dài và tốc độ
 
 ## tf-015 | long-docs
@@ -155,3 +295,24 @@ Grouped-query attention (GQA) chủ yếu nhằm giảm cái gì?
 - Độ phức tạp theo độ dài chuỗi, từ O(n²) xuống O(n) :: Vẫn là O(n²).
 - Kích thước vocabulary của tokenizer :: Không liên quan.
 > MHA: mỗi head có K, V riêng. MQA: tất cả dùng chung một. GQA nằm ở giữa.
+
+## tf-041 | longformer
+Longformer giảm chi phí attention bằng cách nào?
++ Mỗi token chỉ nhìn một cửa sổ quanh nó, cộng vài token toàn cục :: O(n·w) thay vì O(n²). [CLS] thường được đặt global attention.
+- Chiếu K và V xuống chuỗi ngắn hơn có độ dài cố định :: Đó là Linformer.
+- Gom token giống nhau vào cùng bucket bằng hàm băm :: Đó là Reformer (LSH).
+- Bỏ hẳn attention ở nửa số lớp để tiết kiệm phép tính :: Không phải cơ chế của Longformer.
+
+## tf-042 | truncate
+Phân loại văn bản dài với BERT, Sun et al. (2019) thấy cách cắt nào tốt trên IMDb và Sogou?
++ Lấy 128 token đầu và 382 token cuối :: "head + tail" thắng cả chỉ-đầu lẫn chỉ-cuối trong thí nghiệm của họ. Tổng 510, chừa chỗ cho [CLS] và [SEP].
+- Lấy 510 token ngẫu nhiên rải rác trong toàn văn bản :: Phá vỡ câu, không phải cách họ đề xuất.
+- Lấy đúng 510 token ở giữa, bỏ phần mở và phần kết :: Phần mở và kết thường chứa ý chính.
+- Lấy mỗi câu một token quan trọng nhất theo TF-IDF :: Mất ngữ pháp và ngữ cảnh.
+
+## tf-043 | dyn-padding
+8 câu dài [10, 12, 12, 14, 15, 16, 20, 400] vào một batch. Phần padding chiếm bao nhiêu?
++ Khoảng 84% :: 8 × 400 = 3.200 ô, token thật là 499. Tách câu dài ra, 7 câu còn lại chỉ cần 7 × 20 = 140 ô.
+- Khoảng 50% :: Nhầm với việc có một nửa số câu ngắn.
+- Khoảng 12% :: Đó là 1/8, tỷ lệ câu dài.
+- Khoảng 16% :: Đó là phần token thật.

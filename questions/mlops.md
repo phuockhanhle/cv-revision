@@ -37,6 +37,41 @@ Tăng batch size khi serve model trên GPU ảnh hưởng thế nào?
 - Throughput giảm, latency mỗi request tăng :: Throughput thường tăng tới khi GPU bão hoà hoặc hết bộ nhớ.
 - Cả hai không đổi, vì GPU xử lý song song :: Có đổi, và đây là đánh đổi chính khi serve model.
 
+## ops-021 | graph-opt
+ONNX Runtime tối ưu đồ thị cho BERT bằng cách nào ngoài quantization?
++ Gộp nhiều node thành một, ví dụ Attention, LayerNorm, GELU :: Cùng với constant folding. Các phép gộp này phụ thuộc execution provider.
+- Bỏ bớt các lớp transformer ít ảnh hưởng tới kết quả nhất :: Đó là pruning, làm đổi kết quả.
+- Train lại vài bước để trọng số khớp với phần cứng đích :: ORT inference không train.
+- Chuyển model sang mã Python tối ưu rồi biên dịch lại :: ORT chạy bằng C++, không sinh Python.
+
+## ops-022 | ort-threads
+Chạy 4 process ONNX Runtime trên máy 16 core mà không chỉnh gì. Vấn đề?
++ Mỗi process mở số thread theo số core, 64 thread tranh 16 core :: Đặt `intra_op_num_threads = 4`. Trong container phải đặt theo CPU limit.
+- Mỗi process chỉ dùng một core nên 12 core còn lại bị rảnh :: Mặc định ORT dùng nhiều core.
+- Bốn process không thể cùng đọc một file model `.onnx` :: Đọc cùng lúc được.
+- ONNX Runtime tự chia đều core giữa các process đang chạy :: Các process không biết về nhau.
+
+## ops-023 | quant-math
+Lượng tử hoá bất đối xứng uint8 cho khoảng [−1, 3]. Scale và zero point?
++ Scale ≈ 0,0157, zero point = 64 :: s = 4/255; z = round(1/s) = round(63,75) = 64. Số thực = s·(q − z).
+- Scale ≈ 0,0235, zero point = 0 :: Đó là đối xứng int8: 3/127.
+- Scale ≈ 63,75, zero point = 1 :: Đảo tử và mẫu.
+- Scale ≈ 0,0157, zero point = 128 :: 128 chỉ đúng khi khoảng đối xứng quanh 0.
+
+## ops-024 | per-channel
+Per-channel quantization tốt hơn per-tensor khi nào?
++ Khi các kênh của trọng số có khoảng giá trị rất khác nhau :: Mỗi kênh có scale riêng. Per-tensor bị kênh lớn nhất chi phối, kênh nhỏ mất hết độ phân giải.
+- Khi model có ít hơn 10 kênh và chạy trên CPU đời rất cũ :: Không phải tiêu chí.
+- Khi activation, chứ không phải trọng số, cần được lượng tử hoá :: Per-channel thường áp cho trọng số.
+- Khi muốn file model nhỏ hơn nữa so với cách per-tensor :: File lớn hơn chút vì có nhiều scale.
+
+## ops-025 | dyn-batch
+Dynamic batching với batch tối đa 32, chờ tối đa 10 ms. Lúc 2 giờ sáng chỉ có 1 request/giây thì sao?
++ Mỗi request chờ đủ 10 ms rồi chạy một mình :: Chi phí thêm bị chặn ở 10 ms. Lúc tải cao, batch đầy trước 10 ms nên gần như không phải chờ.
+- Mỗi request chờ 32 giây cho tới khi batch đủ số lượng :: Có thời gian chờ tối đa nên không bị vậy.
+- Request bị từ chối vì batch không đủ kích thước tối thiểu :: 32 là mức tối đa, không phải tối thiểu.
+- Server nhân bản request thành 32 bản để lấp đầy batch :: Không nhân bản.
+
 # MLflow, DVC, tái lập
 
 ## ops-003 | mlflow
@@ -61,6 +96,35 @@ Muốn tái lập chính xác một model đã train 6 tháng trước, cần l�
 - Chỉ cần notebook đã dùng để train :: Notebook không ghi dữ liệu nào, thư viện nào.
 - Chỉ cần seed, vì seed quyết định mọi thứ, kể cả thứ tự dữ liệu và cách khởi tạo trọng số :: Seed vô nghĩa nếu dữ liệu hoặc thư viện khác đi.
 
+## ops-026 | mlflow-alias
+Production nạp `models:/classifier@champion`. Muốn đưa phiên bản 7 lên thay phiên bản 5?
++ Trỏ alias `champion` sang phiên bản 7 :: Code không đổi. Rollback là trỏ lại về 5. Dạng cố định phiên bản là `models:/classifier/7`.
+- Xoá phiên bản 5 để MLflow tự lấy phiên bản mới nhất :: Mất đường rollback, và alias không tự nhảy.
+- Đổi tên phiên bản 7 thành phiên bản 5 trong registry :: Số phiên bản không đổi được.
+- Sửa code production thành `models:/classifier/latest-7` :: Không phải cú pháp hợp lệ.
+@ https://mlflow.org/docs/latest/ml/model-registry/
+
+## ops-027 | mlflow-parts
+MLflow Tracking lưu metric và file model ở hai nơi nào?
++ Backend store (database) và artifact store (S3, Azure Blob) :: Tham số, metric, tag vào database. File lớn vào object storage.
+- Git repository và Docker registry của cùng một dự án :: MLflow chỉ ghi lại commit hash.
+- Cả hai nằm trong một file CSV ở thư mục đang chạy :: Mặc định cục bộ dùng database hoặc thư mục `mlruns`, không phải một CSV.
+- Bộ nhớ của tracking server và trình duyệt của người dùng :: Sẽ mất khi restart.
+
+## ops-028 | dvc-flow
+Đồng nghiệp clone repo có file `data.csv.dvc` nhưng không thấy `data.csv`. Phải làm gì?
++ `dvc pull` :: Git chỉ có file `.dvc` chứa hash. Dữ liệu thật tải từ remote storage, cần quyền truy cập.
+- `git pull --all` :: Dữ liệu không nằm trong Git.
+- `dvc init` :: Tạo dự án DVC mới, repo đã có rồi.
+- `git lfs fetch` :: DVC không dùng Git LFS.
+
+## ops-029 | dvc-repro
+`dvc repro` chạy lại những stage nào trong `dvc.yaml`?
++ Chỉ stage có dependency đã đổi, và các stage phụ thuộc vào nó :: So hash trong `dvc.lock`. Khai báo thiếu `deps` thì DVC không biết để chạy lại.
+- Luôn chạy lại tất cả các stage theo thứ tự từ đầu tới cuối :: Đó là khi thêm `--force`.
+- Chỉ stage cuối cùng, vì các stage trước đã có kết quả sẵn :: Phụ thuộc vào cái gì thay đổi.
+- Chỉ stage được sửa gần nhất theo thời gian lưu của file :: Dựa vào hash, không dựa vào thời gian.
+
 # CI/CD và GitHub Actions
 
 ## ops-002 | ci-cd
@@ -84,6 +148,34 @@ Trong GitHub Actions, cách an toàn hơn để deploy lên Azure so với lưu 
 - In mật khẩu ra log để dễ kiểm tra khi lỗi :: Lộ cho mọi người đọc được log.
 - Dùng chung một mật khẩu cho mọi repo của công ty :: Lộ một nơi là lộ tất cả.
 
+## ops-030 | gha-structure
+Trong GitHub Actions, hai job trong cùng workflow chạy thế nào và chia sẻ file ra sao?
++ Song song, trên máy riêng; dùng artifact để chuyển file :: Thêm `needs:` để chạy tuần tự. Các step trong cùng job mới dùng chung filesystem.
+- Tuần tự, trên cùng một máy; file có sẵn cho job sau :: Đó là các step trong một job.
+- Song song, trên cùng một máy; phải khoá file khi ghi :: Mỗi job có runner riêng.
+- Tuần tự, trên máy riêng; GitHub tự đồng bộ thư mục làm việc :: Không tự đồng bộ.
+
+## ops-031 | pin-actions
+Vì sao nên ghim action bên thứ ba theo commit SHA thay vì tag `v3`?
++ Tag có thể bị trỏ sang code độc hại :: Đã xảy ra với `tj-actions/changed-files` (tháng 3/2025). Action chạy với token và secret của bạn.
+- Tag `v3` chỉ tồn tại 30 ngày rồi tự động hết hạn :: Tag không tự hết hạn.
+- Dùng SHA giúp workflow chạy nhanh hơn vì không phải clone :: Vẫn phải tải về.
+- GitHub tính thêm phí cho action được gọi bằng tag :: Không có phí đó.
+
+## ops-032 | pr-target
+`pull_request_target` kết hợp checkout code của PR từ fork nguy hiểm vì sao?
++ Code lạ được chạy trong ngữ cảnh có secret và quyền ghi :: `pull_request` từ fork thì không có secret. Đây là lỗ hổng "pwn request" kinh điển.
+- Workflow sẽ chạy vô hạn vì mỗi lần chạy lại tạo ra PR mới :: Không tạo PR mới.
+- Code của PR sẽ được merge tự động vào nhánh main ngay :: Không tự merge.
+- Runner của GitHub bị khoá vì vi phạm giới hạn số phút :: Không phải vấn đề chính.
+
+## ops-033 | image-tag
+Vì sao không nên deploy image với tag `latest`?
++ Không biết đang chạy bản nào, và các Pod có thể chạy bản khác nhau :: Dùng git SHA làm tag. Rollback khi đó chỉ là đổi tag.
+- Tag `latest` không pull được từ registry riêng tư của công ty :: Pull được bình thường.
+- Tag `latest` luôn trỏ tới bản cũ nhất có trong registry :: Nó chỉ là tên mặc định, trỏ tới bản được push với tag đó gần nhất.
+- Kubernetes từ chối tạo Pod nếu image có tag là `latest` :: Không từ chối, chỉ đổi `imagePullPolicy` mặc định thành Always.
+
 # Terraform
 
 ## ops-005 | iac
@@ -106,6 +198,27 @@ Vì sao luôn đọc `terraform plan` trước `apply`?
 - Để Terraform tải provider về máy :: Đó là `terraform init`.
 - Để kiểm tra chi phí hàng tháng :: Cần công cụ khác như Infracost.
 - Để định dạng lại code cho đúng chuẩn, trước khi commit lên repo chung :: Đó là `terraform fmt`.
+
+## ops-034 | count-foreach
+Dùng `count` với list 3 phần tử, xoá phần tử ĐẦU. Terraform làm gì?
++ Các phần tử sau bị dồn index, nên bị sửa hoặc tạo lại :: `for_each` với key ổn định thì chỉ xoá đúng một tài nguyên.
+- Chỉ xoá đúng tài nguyên thứ nhất, hai cái còn lại giữ nguyên :: Đó là hành vi của `for_each`.
+- Báo lỗi, vì không được thay đổi độ dài của list trong count :: Được thay đổi.
+- Không làm gì cho tới khi chạy `terraform refresh` bằng tay :: `plan` đã thấy thay đổi.
+
+## ops-035 | tf-drift
+Có người sửa tay tài nguyên trên Azure Portal. Lần `terraform plan` tới sẽ cho thấy gì?
++ Đề xuất đưa tài nguyên về đúng như trong code :: Đó là configuration drift. Hoặc cập nhật code theo thay đổi, hoặc apply để ghi đè.
+- Không thấy gì, vì Terraform chỉ so code với state file :: Plan có refresh trạng thái thật trước.
+- Tự động sửa code Terraform cho khớp với thay đổi trên Portal :: Không tự sửa code.
+- Xoá tài nguyên đó khỏi state rồi tạo thêm một cái mới :: Chỉ khi thay đổi buộc phải thay thế.
+
+## ops-036 | tf-import
+Tài nguyên đã tạo bằng tay, giờ muốn Terraform quản lý. Làm thế nào?
++ Viết code cho nó rồi `import` vào state :: Terraform 1.5+ có khối `import {}`. Chạy plan tới khi không còn thay đổi nào.
+- Viết code cho nó rồi `apply`, Terraform sẽ tự nhận ra :: Terraform sẽ cố tạo mới, và báo lỗi trùng tên.
+- Xoá tài nguyên cũ, rồi để Terraform tạo lại từ con số 0 :: Có downtime và mất dữ liệu, không cần thiết.
+- Chép ID của tài nguyên vào file `terraform.tfvars` :: tfvars chỉ chứa giá trị biến.
 
 # Deploy và giám sát
 
@@ -151,3 +264,31 @@ Model mới lên production làm metric kinh doanh giảm. Điều kiện nào g
 - Train lại model cũ từ dữ liệu gốc :: Mất nhiều giờ hoặc nhiều ngày.
 - Luôn ghi đè file model cũ để tiết kiệm chỗ :: Khi đó không còn gì để quay lại.
 - Sửa trực tiếp file trong container đang chạy, rồi restart process bên trong nó :: Mất khi Pod restart, và không ai biết đã sửa gì.
+
+## ops-037 | canary-compare
+Canary nhận 5% traffic. So với phiên bản cũ thế nào cho công bằng?
++ So với nhóm đối chứng cùng kích thước, trong cùng khoảng thời gian :: So với toàn bộ 95% còn lại hoặc với tuần trước dễ lẫn yếu tố giờ giấc, cache nóng, số Pod.
+- So với số liệu trung bình của phiên bản cũ trong tháng trước :: Traffic đã khác.
+- So tổng số lỗi tuyệt đối giữa nhóm 5% và nhóm 95% :: Nhóm lớn luôn có nhiều lỗi hơn.
+- Không cần so, chỉ cần canary không bị crash là đạt :: Model có thể sai mà không crash.
+
+## ops-038 | concept-drift-ex
+Trường hợp nào là concept drift chứ không phải data drift?
++ Từ "slay" chuyển từ tiêu cực sang tích cực trong bài đăng :: Cùng input x nhưng nhãn y đổi: P(y|x) thay đổi. Chỉ phát hiện được khi có nhãn mới.
+- Tỷ lệ bài tiếng Tây Ban Nha tăng từ 5% lên 30% :: P(x) đổi: data drift.
+- Độ dài trung bình của bài đăng tăng lên gấp đôi :: P(x) đổi.
+- Hệ thống bắt đầu nhận thêm ảnh thay vì chỉ có văn bản :: P(x) đổi, thậm chí là loại input mới.
+
+## ops-039 | slo
+SLO 99,9% trong 30 ngày cho phép tổng thời gian lỗi bao lâu?
++ Khoảng 43 phút :: 30 × 24 × 60 × 0,001 = 43,2 phút. Đó là error budget. 99,99% chỉ còn 4,3 phút.
+- Khoảng 7 giờ :: Đó là 99%.
+- Khoảng 4 phút :: Đó là 99,99%.
+- Khoảng 26 giây :: Đó là 99,999%.
+
+## ops-040 | alert-what
+Cảnh báo nào nên gọi người trực dậy lúc 3 giờ sáng?
++ Tỷ lệ lỗi người dùng thấy vượt SLO trong 10 phút :: Cảnh báo theo triệu chứng ảnh hưởng tới người dùng. Nguyên nhân thì xem trên dashboard.
+- CPU của một Pod vượt 80% trong vòng một phút :: Có thể hoàn toàn bình thường.
+- PSI của một feature vượt ngưỡng 0,1 so với tuần trước :: Để sáng xem, không khẩn cấp.
+- Một request đơn lẻ mất hơn 2 giây để hoàn thành :: Nhiễu, gây mệt mỏi vì cảnh báo.

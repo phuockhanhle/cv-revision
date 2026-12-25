@@ -43,6 +43,41 @@ Convolution 1×1 dùng để làm gì trong Inception và ResNet bottleneck?
 - Giảm một nửa chiều rộng và chiều cao của feature map :: Cần stride hoặc pooling. 1×1 stride 1 giữ nguyên kích thước.
 - Chuẩn hoá các kênh về cùng mean và variance :: Đó là normalization.
 
+## cv-021 | depthwise
+Conv 3×3, 128 kênh vào, 128 kênh ra (không bias). Thay bằng depthwise separable thì tham số giảm từ 147.456 xuống?
++ 17.536 :: Depthwise 3·3·128 = 1.152, pointwise 128·128 = 16.384. Giảm khoảng 8,4 lần.
+- 1.152 :: Chỉ có phần depthwise, chưa trộn kênh.
+- 16.384 :: Chỉ có phần pointwise.
+- 73.728 :: Giảm một nửa không theo công thức nào ở đây.
+
+## cv-022 | flops-conv
+Conv 3×3, 64 → 64 kênh, output 56×56. Số phép nhân-cộng (MAC)?
++ Khoảng 116 triệu :: 3·3·64·64·56·56 = 36.864 × 3.136.
+- Khoảng 36.864 :: Đó là số tham số, chưa nhân số vị trí.
+- Khoảng 1,8 triệu :: Quên nhân với số kênh ra (64).
+- Khoảng 116 tỷ :: Sai ba bậc độ lớn.
+
+## cv-023 | rf-compute
+Conv 3×3 stride 2, rồi conv 3×3 stride 1. Receptive field của một điểm ở lớp sau?
++ 7×7 :: RF = 3 + (3 − 1)·2 = 7. Stride của lớp trước nhân vào mức mở rộng.
+- 5×5 :: Đó là khi cả hai có stride 1.
+- 9×9 :: Tính thừa một bước stride.
+- 6×6 :: Cộng 3 + 3.
+
+## cv-024 | dilated
+Conv 3×3 với dilation 2 có vùng phủ hiệu dụng và số trọng số là?
++ 5×5 và 9 trọng số :: k_eff = k + (k−1)(d−1) = 5. Dùng nhiều trong segmentation để giữ độ phân giải.
+- 5×5 và 25 trọng số :: Đó là conv 5×5 thường.
+- 6×6 và 9 trọng số :: Nhân kernel với dilation.
+- 3×3 và 9 trọng số :: Đó là dilation 1.
+
+## cv-025 | transposed
+Ảnh sinh ra có hoạ tiết bàn cờ (checkerboard). Nguyên nhân và cách sửa phổ biến?
++ Transposed conv có kernel không chia hết cho stride; dùng resize rồi conv :: Các ô chồng lấp không đều nhau (Odena et al., 2016).
+- Batch size quá nhỏ làm batch norm không ổn định; tăng batch lên :: Gây nhiễu khác, không tạo mẫu bàn cờ.
+- Learning rate quá thấp nên ảnh chưa hội tụ; tăng learning rate :: Hoạ tiết vẫn còn khi đã hội tụ.
+- Ảnh đầu vào bị nén JPEG; phải lưu lại tập train ở dạng PNG :: JPEG tạo khối 8×8, không phải mẫu xen kẽ.
+
 # Kiến trúc CNN
 
 ## cv-010 | inception
@@ -68,6 +103,34 @@ BatchNorm khi inference dùng mean và variance nào?
 - Không, vì latency chỉ phụ thuộc kích thước ảnh :: Kích thước ảnh ảnh hưởng, nhưng kiến trúc cũng vậy.
 - Có, nhưng chỉ khi chạy trên GPU :: GPU càng khó đoán hơn vì mức độ song song hoá.
 
+## cv-026 | inceptionv3-factor
+InceptionV3 thay conv 7×7 bằng 1×7 rồi 7×1. Với C kênh, tham số giảm bao nhiêu?
++ Từ 49C² còn 14C², khoảng 3,5 lần :: Receptive field giữ nguyên, thêm được một lần phi tuyến.
+- Từ 49C² còn 7C², đúng 7 lần :: Quên là có hai lớp.
+- Từ 49C² còn 27C², khoảng 1,8 lần :: Đó là ba lớp 3×3.
+- Không giảm, chỉ tính nhanh hơn trên GPU :: Có giảm tham số thật.
+
+## cv-027 | resnet-bottleneck
+Khối bottleneck của ResNet-50 (256 kênh vào) có ba conv nào?
++ 1×1 xuống 64, 3×3 giữ 64, 1×1 lên 256 :: Conv 3×3 đắt chỉ chạy trên 64 kênh. Tham số khoảng 70 nghìn, so với 1,2 triệu nếu dùng hai conv 3×3 ở 256 kênh.
+- 3×3 xuống 64, 1×1 giữ 64, 3×3 lên 256 :: Đặt conv đắt ở chỗ nhiều kênh.
+- 1×1 lên 1024, 3×3 depthwise, 1×1 xuống 256 :: Đó là inverted bottleneck của MobileNetV2.
+- 7×7 giữ 256, 1×1 lên 1024, 1×1 xuống 256 :: Đó gần với khối ConvNeXt (7×7 depthwise).
+
+## cv-028 | se
+Squeeze-and-Excitation block làm gì?
++ Tính một trọng số cho mỗi kênh từ global average pooling :: Hai lớp FC nhỏ rồi sigmoid, nhân lại vào feature map. Thêm khoảng 10% tham số ở ResNet-50.
+- Tính một trọng số cho mỗi vị trí không gian trên ảnh :: Đó là spatial attention.
+- Bỏ những kênh có trọng số nhỏ để model chạy nhanh hơn :: Đó là channel pruning.
+- Nén ảnh đầu vào rồi khôi phục lại ở lớp cuối cùng :: Đó là autoencoder.
+
+## cv-029 | efficientnet
+Compound scaling của EfficientNet mở rộng những chiều nào cùng lúc?
++ Độ sâu, độ rộng và độ phân giải, theo tỷ lệ cố định :: d = αᵠ, w = βᵠ, r = γᵠ với α·β²·γ² ≈ 2. Tăng riêng một chiều sẽ nhanh bão hoà.
+- Batch size, learning rate và số epoch, theo tỷ lệ cố định :: Đó là siêu tham số train.
+- Kích thước kernel, stride và padding ở mỗi lớp của mạng :: Không phải các chiều được scale.
+- Số nhánh song song, số nhóm và số kênh của mỗi nhánh :: Đó là hướng của ResNeXt.
+
 # Vision Transformer
 
 ## cv-012 | vit-data
@@ -85,6 +148,27 @@ ViT-B/16 với ảnh 224×224 có bao nhiêu token đầu vào?
 - 50.176 :: Đó là số pixel (224²).
 - 14 :: Đó là số patch trên một chiều.
 > Giảm patch từ 16 xuống 8 làm số token tăng 4 lần, và chi phí attention tăng khoảng 16 lần.
+
+## cv-030 | patch-embed
+Patch embedding của ViT-B/16 thường được cài đặt bằng phép nào?
++ Conv 16×16, stride 16, ra 768 kênh :: Tương đương trải phẳng patch 16·16·3 = 768 số rồi nhân ma trận 768×768.
+- Conv 3×3, stride 1, ra 768 kênh, rồi max pooling 16×16 :: Pooling làm mất thông tin trong patch.
+- Average pooling 16×16 rồi lặp lại giá trị 768 lần :: Mất hết chi tiết trong patch.
+- Bảng tra embedding với mỗi màu là một token riêng :: Pixel không phải token rời rạc.
+
+## cv-031 | pos-interp
+Fine-tune ViT-B/16 từ 224 lên 384 pixel. Phải xử lý gì với positional embedding?
++ Nội suy 2D từ lưới 14×14 lên 24×24 :: Token [CLS] tách riêng, không nội suy. Chuỗi tăng từ 197 lên 577 token.
+- Không cần xử lý, vì ViT không phụ thuộc vào vị trí patch :: Learned embedding có đúng 197 vị trí.
+- Thêm padding bằng 0 cho 380 vị trí mới phát sinh ở cuối :: Vị trí mới không có nghĩa, và lưới 2D bị lệch.
+- Khởi tạo lại ngẫu nhiên toàn bộ rồi train từ đầu cho đủ :: Bỏ phí thông tin đã học.
+
+## cv-032 | swin
+Swin Transformer giảm chi phí attention thế nào mà các vùng vẫn trao đổi thông tin?
++ Attention trong từng cửa sổ, lớp sau dịch cửa sổ đi nửa ô :: Chi phí tuyến tính theo số patch. Có thêm cấu trúc phân cấp gộp patch như CNN.
+- Attention toàn cục nhưng chỉ ở lớp đầu và lớp cuối cùng :: Không phải thiết kế của Swin.
+- Mỗi patch chỉ nhìn các patch trên cùng một hàng và một cột :: Đó là axial attention.
+- Chọn ngẫu nhiên một tập patch để tính attention mỗi lớp :: Không phải Swin.
 
 # Train và đánh giá
 
@@ -118,6 +202,41 @@ mAP@0.5 trong object detection (hoặc logo detection) tính thế nào?
 - Accuracy của lớp được đoán, trên các ảnh có ít nhất 0,5 vật thể :: Không có khái niệm này.
 - Precision tại recall bằng 0,5, lấy trung bình qua các ảnh :: Gần với một điểm trên đường PR, không phải mAP.
 > COCO mAP lấy trung bình thêm qua các ngưỡng IoU từ 0,5 tới 0,95.
+
+## cv-033 | normalize
+Vì sao phải dùng đúng mean/std của ImageNet khi fine-tune model pretrained trên ImageNet?
++ Lớp đầu đã học với phân phối input đó :: Lệch chuẩn hoá thì activation lệch theo. Inception dùng [−1, 1], ResNet của torchvision dùng mean 0,485/0,456/0,406.
+- Mean và std của ImageNet đúng cho mọi ảnh trên thế giới :: Nó chỉ là thống kê của ImageNet.
+- PyTorch sẽ báo lỗi khi ảnh có giá trị nằm ngoài [0, 1] :: Không có lỗi nào, chỉ kém đi âm thầm.
+- Chuẩn hoá giúp ảnh có cùng kích thước trước khi gom batch :: Đó là resize/crop.
+
+## cv-034 | resize-method
+Accuracy giảm 1–2 điểm khi đổi từ PIL sang OpenCV để resize ảnh. Vì sao?
++ `cv2.resize` bilinear không khử răng cưa khi thu nhỏ, PIL thì có :: Trong OpenCV nên dùng `INTER_AREA` khi thu nhỏ. Tốt nhất là giữ đúng một cách resize từ train tới serve.
+- `cv2.resize` nhận kích thước (rộng, cao) nên ảnh luôn bị xoay 90 độ :: Thứ tự đúng là (rộng, cao), nhưng nhầm thì ảnh bị méo, không xoay.
+- PIL đọc ảnh ở dạng BGR nên màu của ảnh luôn bị đảo :: PIL đọc RGB. OpenCV mới là BGR.
+- OpenCV nén lại ảnh thành JPEG sau mỗi lần resize :: Không nén lại.
+
+## cv-035 | mixup
+Mixup với λ = 0,7 trộn ảnh mèo và chó. Nhãn mới là gì?
++ 0,7 mèo và 0,3 chó :: Ảnh cũng là 0,7·mèo + 0,3·chó theo pixel. CutMix thì dán một vùng và chia nhãn theo diện tích.
+- Mèo, vì ảnh mèo chiếm tỷ trọng lớn hơn :: Nhãn cũng phải được trộn.
+- Một lớp thứ ba dành riêng cho ảnh trộn :: Không thêm lớp mới.
+- 0,5 mèo và 0,5 chó, bất kể λ là bao nhiêu :: Phải theo λ.
+
+## cv-036 | iou-compute
+Box A = (0, 0, 10, 10), box B = (5, 5, 15, 15). IoU?
++ 0,14 :: Giao 5×5 = 25, hợp 100 + 100 − 25 = 175. 25/175 ≈ 0,143.
+- 0,25 :: Chia giao cho diện tích một box.
+- 0,13 :: Chia cho 200, quên trừ phần giao.
+- 0,50 :: Tỷ lệ chồng theo một chiều.
+
+## cv-037 | nms
+Non-maximum suppression làm gì, và lỗi điển hình với vật đứng sát nhau?
++ Giữ box điểm cao, bỏ box cùng lớp có IoU cao với nó; dễ bỏ nhầm vật bên cạnh :: Soft-NMS giảm điểm thay vì bỏ hẳn.
+- Giữ box lớn nhất, bỏ mọi box nhỏ hơn; dễ bỏ nhầm vật ở xa :: NMS xếp theo điểm, không theo kích thước.
+- Gộp trung bình mọi box chồng nhau; dễ tạo ra box nằm lệch :: Đó là Weighted Box Fusion.
+- Bỏ mọi box có điểm dưới 0,5; dễ bỏ nhầm vật bị che khuất :: Đó là lọc theo ngưỡng confidence.
 
 # Xử lý ảnh cổ điển
 
@@ -157,3 +276,52 @@ Vì sao có thể dùng Hough transform để phát hiện motion blur?
 - Nó khôi phục được ảnh nét từ ảnh bị mờ :: Đó là deconvolution. Hough chỉ phát hiện hình dạng.
 - Nó đo năng lượng tần số cao của ảnh :: Đó là phân tích Fourier hoặc Laplacian.
 - Nó tách vật thể chuyển động khỏi phông nền bằng cách so hai khung hình :: Đó là optical flow hoặc background subtraction.
+
+## cv-038 | log-filter
+Vì sao làm mờ Gaussian trước khi áp Laplacian (LoG)?
++ Laplacian là đạo hàm bậc hai nên khuếch đại nhiễu rất mạnh :: σ quyết định cỡ chi tiết được giữ. DoG là xấp xỉ rẻ của LoG.
+- Laplacian chỉ chạy được trên ảnh có độ tương phản thấp :: Không có điều kiện đó.
+- Gaussian làm ảnh sáng đều hơn để ngưỡng cố định hoạt động :: Đó gần với cân bằng sáng.
+- Gaussian chuyển ảnh màu sang ảnh xám trước khi xử lý :: Đó là `cvtColor`.
+
+## cv-039 | canny
+Hai ngưỡng trong Canny edge detector dùng thế nào?
++ Trên ngưỡng cao là cạnh; ở giữa chỉ giữ nếu nối với cạnh mạnh :: Hysteresis giúp cạnh liền mạch mà không nhận thêm nhiễu.
+- Dưới ngưỡng thấp là cạnh ngang; trên ngưỡng cao là cạnh dọc :: Hướng cạnh đến từ gradient x và y.
+- Ngưỡng thấp dùng cho ảnh tối; ngưỡng cao dùng cho ảnh sáng :: Cả hai dùng cùng lúc trên một ảnh.
+- Lấy trung bình của hai ngưỡng làm ngưỡng cắt duy nhất :: Khi đó mất ý nghĩa của hysteresis.
+
+## cv-040 | hough-params
+Hough transform biểu diễn đường thẳng bằng (ρ, θ) thay vì y = ax + b. Vì sao?
++ Đường thẳng đứng có hệ số a vô hạn :: ρ = x·cosθ + y·sinθ luôn hữu hạn. Mỗi điểm cạnh bỏ phiếu cho một đường cong trong không gian (ρ, θ).
+- Tính nhanh hơn, vì không cần dùng tới hàm lượng giác :: Ngược lại, có dùng sin và cos.
+- Biểu diễn được cả đường cong và đường tròn trong ảnh :: Hình tròn cần tham số khác (a, b, r).
+- Không cần bước phát hiện cạnh trước khi bỏ phiếu :: Vẫn thường chạy Canny trước.
+
+## cv-041 | luminance
+Công thức độ chói phổ biến 0,299R + 0,587G + 0,114B. Vì sao G nặng nhất?
++ Mắt người nhạy nhất với màu lục :: Trung bình cộng ba kênh cho ảnh xám không khớp với cảm nhận sáng tối.
+- Cảm biến máy ảnh chỉ ghi được màu lục, hai màu kia là suy ra :: Mảng Bayer có 50% ô lục, nhưng vẫn ghi cả ba.
+- Kênh G của JPEG được nén ít nhất nên chính xác nhất :: JPEG nén trên YCbCr, không trên RGB.
+- Màn hình hiển thị màu lục tối hơn hai màu còn lại :: Ngược lại, màu lục trông sáng nhất.
+
+## cv-042 | median-noise
+Nhiễu salt-and-pepper nên khử bằng bộ lọc nào?
++ Median filter :: Giá trị cực đoan không ảnh hưởng tới median, và cạnh được giữ tốt.
+- Gaussian blur :: Lấy trung bình có trọng số nên đốm trắng đen bị loang ra.
+- Laplacian :: Làm nổi nhiễu lên thêm.
+- Box blur kích thước lớn :: Vừa loang nhiễu vừa làm mờ cả ảnh.
+
+## cv-043 | cv-dnn
+Dùng `cv::dnn::blobFromImage(img, 1/127.5, Size(224,224), Scalar(127.5,127.5,127.5), true)`. Tham số `true` cuối cùng là gì?
++ swapRB: đổi BGR sang RGB :: Công thức là (pixel − mean) × scale, cho ra [−1, 1]. Kết quả có layout NCHW.
+- crop: cắt giữa ảnh sau khi resize về 224 :: `crop` là tham số đứng sau swapRB, mặc định false.
+- normalize: chia pixel cho độ lệch chuẩn của ảnh :: Không có tham số này, chỉ có scale và mean.
+- copy: sao chép dữ liệu để không sửa ảnh gốc :: Hàm luôn tạo blob mới.
+
+## cv-044 | kurtosis
+Vì sao kurtosis của ảnh qua bộ lọc band-pass (Haar, DCT) giúp ước lượng nhiễu?
++ Ảnh tự nhiên có kurtosis gần như không đổi giữa các băng; nhiễu làm nó lệch đi :: Thêm nhiễu Gaussian kéo kurtosis về gần 3 ở băng tần cao. Từ độ lệch suy ra phương sai nhiễu.
+- Kurtosis đo độ sáng trung bình; ảnh nhiễu thì luôn sáng hơn :: Kurtosis đo độ "nặng đuôi" của phân phối.
+- Kurtosis đếm số cạnh; ảnh nhiễu có ít cạnh hơn ảnh sạch :: Không đếm cạnh.
+- Ảnh sạch có kurtosis bằng 0; mọi giá trị khác 0 đều là nhiễu :: Ảnh sạch qua lọc có kurtosis cao.

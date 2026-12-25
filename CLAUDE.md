@@ -52,6 +52,7 @@ CV và case study nằm ở repo `phuockhanhle/phuockhanhle.github.io`: `public/
 |---|---|
 | Hierarchical classification, F1, dữ liệu nhiễu | `classification`, `training`, `ml-basics` |
 | XLM-RoBERTa, BERT, DistilBERT | `transformer` |
+| PyTorch, PyTorch Lightning | `pytorch` |
 | Distillation logits và attention, fine-tuning, frozen encoder | `finetune-distill` |
 | Keyphrase extraction, sliding window, clustering | `nlp-tasks` |
 | digiKam: InceptionV3, ViT, blur/noise/exposure/compression, OpenCV | `computer-vision` |
@@ -63,7 +64,7 @@ CV và case study nằm ở repo `phuockhanhle/phuockhanhle.github.io`: `public/
 | Docker, Kubernetes (AKS) | `docker-k8s` |
 | ONNX Runtime, MLflow, DVC, GitHub Actions, Terraform | `mlops` |
 
-Chưa có câu hỏi: C++/Qt, C#, PyTorch Lightning, TensorFlow/Keras, SQL, thuật toán (coding interview), ML system design.
+Chưa có câu hỏi: C++/Qt, C#, TensorFlow/Keras, SQL, thuật toán (coding interview), ML system design.
 
 ## Phát hành
 
