@@ -86,9 +86,9 @@ pre {
   font-size: .84rem; font-weight: 400; line-height: 1.45;
 }
 code { font-family: ui-monospace, "Roboto Mono", monospace; font-size: .92em; }
-:not(pre) > code { background: var(--panel); border-radius: 4px; padding: 1px 4px; }
+:not(pre) > code { overflow-wrap: anywhere; background: var(--panel); border-radius: 4px; padding: 1px 4px; }
 .opt {
-  display: grid; grid-template-columns: 1.5em 1fr; gap: 2px 6px; width: 100%; text-align: left;
+  display: grid; grid-template-columns: 1.5em minmax(0, 1fr); gap: 2px 6px; width: 100%; text-align: left;
   font-weight: 400; margin-bottom: 10px; padding: 13px 14px; min-height: 54px; background: var(--bg); color: var(--text);
 }
 .opt .mark { font-weight: 700; }
