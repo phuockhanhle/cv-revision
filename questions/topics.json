@@ -1,0 +1,18 @@
+[
+  {"id": "ml-basics", "group": "Nền tảng", "title": "Nền tảng Machine Learning", "desc": "Overfitting, bias–variance, leakage, cross-validation"},
+  {"id": "stats", "group": "Nền tảng", "title": "Xác suất và thống kê", "desc": "Bayes, p-value, khoảng tin cậy, A/B test"},
+  {"id": "classification", "group": "Train model", "title": "Classification và metrics", "desc": "Precision/recall, AUC, mất cân bằng, phân cấp"},
+  {"id": "training", "group": "Train model", "title": "Train deep learning model", "desc": "Optimizer, learning rate, debug, multi-GPU"},
+  {"id": "finetune-distill", "group": "Train model", "title": "Fine-tuning và distillation", "desc": "Teacher/student, temperature, LoRA"},
+  {"id": "transformer", "group": "NLP", "title": "Transformer, BERT, tokenization", "desc": "Attention, MLM, XLM-RoBERTa, văn bản dài"},
+  {"id": "nlp-tasks", "group": "NLP", "title": "Embeddings, keyphrase, clustering", "desc": "Sentence-BERT, F1@k, sliding window, HDBSCAN"},
+  {"id": "computer-vision", "group": "Computer vision", "title": "CNN và xử lý ảnh", "desc": "Conv, Inception, ViT, blur, noise, OpenCV"},
+  {"id": "clip-multimodal", "group": "Computer vision", "title": "CLIP, OCR, logo", "desc": "Contrastive learning, zero-shot, CTC"},
+  {"id": "llm", "group": "LLM", "title": "LLM cơ bản", "desc": "Sampling, KV cache, prompt caching, injection"},
+  {"id": "retrieval", "group": "LLM", "title": "Search, retrieval, RAG", "desc": "BM25, Elasticsearch, HNSW, RRF, rerank"},
+  {"id": "agents", "group": "LLM", "title": "LLM agents và tool calling", "desc": "Harness, context, skills, độ tin cậy"},
+  {"id": "llm-eval", "group": "LLM", "title": "Đánh giá LLM và agent", "desc": "LLM-as-a-judge, trajectory, Langfuse"},
+  {"id": "python-api", "group": "Production", "title": "Python, async, FastAPI", "desc": "GIL, asyncio, Pydantic, streaming"},
+  {"id": "docker-k8s", "group": "Production", "title": "Docker và Kubernetes", "desc": "Image, probes, HPA, OOM, graceful shutdown"},
+  {"id": "mlops", "group": "Production", "title": "MLOps", "desc": "ONNX, MLflow, DVC, CI/CD, Terraform, drift"}
+]
