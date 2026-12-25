@@ -22,7 +22,7 @@ async function updateQuestions() {
   const get = async (f) => { const r = await fetch(REMOTE + f, { cache: 'no-cache' }); if (!r.ok) throw new Error(f); return r.text(); };
   const index = await get('topics.json'); const list = JSON.parse(index);
   const texts = await Promise.all(list.map((t) => get(`${t.id}.md`)));
-  if (!list.length || !list.every((t, i) => { const p = parseQuestions(texts[i], t.id); return p.questions.length && !p.errors.length; })) return;
+  if (!list.length || !list.every((t, i) => { const p = parseQuestions(texts[i], t.id); return p.questions.length && !p.errors.length && p.questions.every((q) => q.section && q.options.length === 4); })) return;
   await Promise.all(list.map((t, i) => box.put(`questions/${t.id}.md`, new Response(texts[i]))));
   await box.put('questions/topics.json', new Response(index));
 }
