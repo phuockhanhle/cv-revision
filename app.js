@@ -55,6 +55,16 @@ const chips = (name, items, on) => `<div class="chips" data-name="${name}">${ite
   `<button type="button" data-v="${v}" aria-pressed="${on(v)}">${l}</button>`).join('')}</div>`;
 const plain = (s) => s.replace(/```[\s\S]*?```/g, '').replace(/[`*]/g, '').trim();
 
+// Hộp thoại trong app. ok = null thì chỉ có nút đóng.
+function ask(text, ok) {
+  return new Promise((done) => {
+    const d = document.createElement('dialog');
+    d.innerHTML = `<p>${esc(text)}</p><form method="dialog">${ok ? `<button value="">Huỷ</button><button class="primary" value="ok">${ok}</button>` : '<button class="primary" value="">Đóng</button>'}</form>`;
+    d.onclose = () => { d.remove(); done(d.returnValue === 'ok'); };
+    document.body.append(d); d.showModal();
+  });
+}
+
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 
 /* ---------- Phiên làm bài ---------- */
@@ -94,12 +104,12 @@ function finish() {
   save(); renderPlay();
 }
 
-function next() {
+async function next() {
   const s = state.session;
   if (s.i + 1 >= s.ids.length) {
     if (!s.instant) {
       const left = s.ids.length - Object.keys(s.picks).length;
-      if (left && !confirm(`Còn ${left} câu chưa trả lời. Nộp bài luôn?`)) return;
+      if (left && !await ask(`Còn ${left} câu chưa trả lời. Nộp bài luôn?`, 'Nộp bài')) return;
     }
     finish();
   } else { s.i++; save(); renderPlay(); }
@@ -225,20 +235,20 @@ function renderSettings() {
     <h2>Cỡ chữ</h2>${chips('size', [['m', 'Vừa'], ['l', 'Lớn'], ['xl', 'Rất lớn']], (v) => v === p.size)}
     <h2>Giao diện</h2>${chips('theme', [['auto', 'Theo máy'], ['light', 'Sáng'], ['dark', 'Tối']], (v) => v === p.theme)}
     ${window.__QUESTIONS__ || standalone() ? '' : `<h2>Cài app lên máy</h2>${installEvent ? '<button class="primary wide" data-a="install">Cài đặt CV Revision</button>' : '<p class="muted">Mở trang này bằng Chrome, bấm menu ⋮ rồi chọn "Thêm vào màn hình chính" hoặc "Cài đặt ứng dụng".</p>'}`}
-    <h2>Sao lưu tiến độ</h2>
+    ${window.__QUESTIONS__ ? '<p class="muted" style="margin-top:28px">Đây là bản dùng thử. Tiến độ ở đây không chuyển sang app cài trên máy.</p>' : `<h2>Sao lưu tiến độ</h2>
     <p class="muted">Tiến độ chỉ lưu trên máy này. Lưu ra file trước khi đổi điện thoại hoặc xoá dữ liệu trình duyệt.</p>
     <button class="wide" data-a="export">Lưu ra file</button>
     <button class="wide" data-a="import">Khôi phục từ file</button>
-    <input type="file" id="file" accept="application/json,.json" hidden>
+    <input type="file" id="file" accept="application/json,.json" hidden>`}
     <h2>Xoá</h2><button class="wide danger" data-a="reset">Xoá toàn bộ tiến độ</button>
-    <p class="muted small" style="margin-top:20px">${bank.size} câu, ${topics.length} chủ đề. Câu hỏi mới tự về máy khi mở app có mạng.</p>`;
-  $('#file').onchange = async (e) => {
+    <p class="muted small" style="margin-top:20px">${bank.size} câu, ${topics.length} chủ đề. ${window.__QUESTIONS__ ? '' : ' Câu hỏi mới tự về máy khi mở app có mạng.'}</p>`;
+  if ($('#file')) $('#file').onchange = async (e) => {
     try {
       const d = JSON.parse(await e.target.files[0].text());
       if (d.app !== 'cv-revision' || typeof d.stats !== 'object' || typeof d.wrong !== 'object') throw new Error();
-      if (!confirm('Thay tiến độ hiện tại bằng tiến độ trong file?')) return;
-      state = { ...state, stats: d.stats, wrong: d.wrong, session: null }; save(); render(); alert('Đã khôi phục tiến độ.');
-    } catch { alert('File này không phải file sao lưu của CV Revision.'); }
+      if (!await ask('Thay tiến độ hiện tại bằng tiến độ trong file?', 'Thay')) return;
+      state = { ...state, stats: d.stats, wrong: d.wrong, session: null }; save(); render(); ask('Đã khôi phục tiến độ.');
+    } catch { ask('File này không phải file sao lưu của CV Revision.'); }
   };
 }
 
@@ -283,7 +293,7 @@ const actions = {
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'cv-revision', stats: state.stats, wrong: state.wrong })], { type: 'application/json' }));
     a.download = 'cv-revision-tien-do.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   },
-  reset: () => { if (confirm('Xoá toàn bộ tiến độ và danh sách câu sai? Không khôi phục lại được.')) { state = { ...state, stats: {}, wrong: {}, session: null }; save(); render(); } },
+  reset: async () => { if (await ask('Xoá toàn bộ tiến độ và danh sách câu sai? Không khôi phục lại được.', 'Xoá')) { state = { ...state, stats: {}, wrong: {}, session: null }; save(); render(); } },
 };
 const curTopic = () => topics.find((t) => t.id === view.dataset.topic);
 const startWrong = (ids) => start('wrong', 'Câu sai', shuffle(ids));

@@ -122,3 +122,8 @@ body.playing #tabs { display: none; }
 #bar .verdict small { display: block; font-weight: 400; color: var(--muted); }
 #bar .verdict.ok { color: var(--ok); }
 #bar .verdict.bad { color: var(--bad); }
+
+dialog { border: 1px solid var(--line); border-radius: 14px; padding: 20px; background: var(--bg); color: var(--text); max-width: min(420px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog form { display: flex; gap: 10px; }
+dialog form button { flex: 1; }
